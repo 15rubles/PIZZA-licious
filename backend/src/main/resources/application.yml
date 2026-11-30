@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: pizza-licious
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/pizzalicious}
+    username: ${DB_USER:pizza}
+    password: ${DB_PASSWORD:pizza}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+  flyway:
+    enabled: true
+
+server:
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+        http-only: true
+
+app:
+  receipts-dir: ${RECEIPTS_DIR:../receipts}
+  time-zone: ${TIME_ZONE:America/Los_Angeles}
+  promo-codes:
+    PIZZA10: 10
+    CAPSTONE: 15
+  employee:
+    email: ${EMPLOYEE_EMAIL:kitchen@pizzalicious.local}
+    password: ${EMPLOYEE_PASSWORD:kitchen-dev-password}
+    name: ${EMPLOYEE_NAME:Kitchen}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    csrf:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
