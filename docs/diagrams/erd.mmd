@@ -1,0 +1,69 @@
+erDiagram
+    users ||--o{ orders : "places"
+    users ||--o{ order_status_history : "changed_by"
+    orders ||--o{ order_items : "contains"
+    orders ||--o{ order_status_history : "has"
+    orders ||--o| receipts : "gets at checkout"
+    order_items ||--o{ pizza_toppings : "pizza has"
+    toppings ||--o{ pizza_toppings : "used in"
+
+    users {
+        bigserial id PK
+        varchar email UK
+        varchar password_hash
+        varchar name
+        varchar role "CUSTOMER | EMPLOYEE"
+        timestamptz created_at
+    }
+    toppings {
+        bigserial id PK
+        varchar name UK
+        varchar category "MEAT | CHEESE | REGULAR | SAUCE | SIDE"
+    }
+    orders {
+        bigserial id PK
+        bigint customer_id FK
+        varchar status "DRAFT ... CANCELLED"
+        numeric subtotal
+        numeric discount
+        numeric total
+        varchar promo_code
+        timestamptz created_at
+        timestamptz placed_at
+        bigint version "optimistic lock"
+    }
+    order_items {
+        bigserial id PK
+        bigint order_id FK
+        varchar item_type "PIZZA | DRINK | GARLIC_KNOTS"
+        int position
+        varchar pizza_size
+        varchar crust
+        boolean stuffed_crust
+        varchar signature_name
+        varchar drink_size
+        varchar drink_flavor
+        int quantity
+    }
+    pizza_toppings {
+        bigint order_item_id PK, FK
+        bigint topping_id PK, FK
+        boolean extra
+    }
+    order_status_history {
+        bigserial id PK
+        bigint order_id FK
+        varchar from_status
+        varchar to_status
+        bigint changed_by FK
+        timestamptz changed_at
+    }
+    receipts {
+        bigserial id PK
+        bigint order_id FK, UK
+        varchar receipt_number UK
+        varchar file_name
+        jsonb snapshot
+        text text_body
+        timestamptz created_at
+    }

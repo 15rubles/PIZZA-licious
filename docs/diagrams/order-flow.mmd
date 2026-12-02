@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    actor C as Customer app
+    participant API as Spring Boot API
+    participant DB as PostgreSQL
+    participant Hub as OrderEventHub (SSE)
+    participant R as ReceiptFileListener
+    actor K as Kitchen board
+
+    C->>API: GET /api/orders/{id}/events
+    K->>API: GET /api/kitchen/events
+    C->>API: POST /api/orders/{id}/checkout
+    API->>DB: order DRAFT to PLACED, receipt snapshot, history row (one transaction)
+    API-->>C: 200 OrderResponse
+    Note over API,R: after commit
+    API-)Hub: OrderUpdatedEvent
+    Hub--)K: event: order {orderId, status: PLACED}
+    Hub--)C: event: status {orderId, status: PLACED}
+    API-)R: OrderPlacedEvent
+    R->>R: write receipts/<number>.txt
+    K->>API: GET /api/kitchen/orders
+    K->>API: PATCH /api/kitchen/orders/{id}/status {ADVANCE, version}
+    alt version matches
+        API->>DB: PLACED to PREPARING, version + 1
+        API-->>K: 200 OrderResponse
+        API-)Hub: OrderUpdatedEvent
+        Hub--)C: event: status {PREPARING}
+        Hub--)K: event: order {PREPARING}
+    else someone changed it first
+        API-->>K: 409 Conflict (ProblemDetail)
+        K->>API: reload queue
+    end

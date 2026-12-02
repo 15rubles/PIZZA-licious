@@ -1,0 +1,156 @@
+classDiagram
+    direction TB
+
+    class OrderItem {
+        <<abstract>>
+        +getType() ItemType
+        +getName() String
+        +getDetails() List~String~
+        +getPrice() BigDecimal
+    }
+
+    class Pizza {
+        -PizzaSize size
+        -CrustType crust
+        -boolean stuffedCrust
+        -List~PizzaTopping~ toppings
+        +builder()$ Builder
+        +addTopping(Topping, boolean)
+        +removeTopping(String)
+        +setExtra(String, boolean)
+        +replaceToppings(List~PizzaTopping~)
+        +getPrice() BigDecimal
+    }
+    class Builder {
+        +size(PizzaSize) Builder
+        +crust(CrustType) Builder
+        +topping(Topping, boolean) Builder
+        +stuffedCrust(boolean) Builder
+        +build() Pizza
+    }
+    class Drink {
+        -DrinkSize size
+        -DrinkFlavor flavor
+    }
+    class GarlicKnots {
+        -int quantity
+    }
+    OrderItem <|-- Pizza
+    OrderItem <|-- Drink
+    OrderItem <|-- GarlicKnots
+    Builder ..> Pizza : builds (nested class)
+
+    class SignaturePizza {
+        <<abstract>>
+        +getKey() String
+        +getSignatureName() String
+    }
+    class Margherita
+    class Veggie
+    class SignaturePizzaFactory {
+        +create(String)$ SignaturePizza
+        +all()$ List~SignaturePizza~
+    }
+    Pizza <|-- SignaturePizza
+    SignaturePizza <|-- Margherita
+    SignaturePizza <|-- Veggie
+    SignaturePizzaFactory ..> SignaturePizza : creates
+
+    class PizzaTopping {
+        <<record>>
+        +Topping topping
+        +boolean extra
+    }
+    class Topping {
+        <<abstract>>
+        -String name
+        +getCategory() ToppingCategory
+        +priceFor(PizzaSize, boolean) BigDecimal
+    }
+    class PremiumTopping {
+        <<abstract>>
+        #basePrice(PizzaSize) BigDecimal
+        #extraPrice(PizzaSize) BigDecimal
+    }
+    class IncludedTopping {
+        <<abstract>>
+    }
+    Pizza "1" *-- "0..*" PizzaTopping
+    PizzaTopping --> Topping
+    Topping <|-- PremiumTopping
+    Topping <|-- IncludedTopping
+    PremiumTopping <|-- Meat
+    PremiumTopping <|-- Cheese
+    IncludedTopping <|-- RegularTopping
+    IncludedTopping <|-- Sauce
+    IncludedTopping <|-- Side
+
+    class Order {
+        -List~OrderItem~ items
+        -List~PricingRule~ pricingRules
+        -OrderState state
+        -LocalDateTime placedAt
+        +addItem(OrderItem)
+        +removeItem(int)
+        +getSubtotal() BigDecimal
+        +getDiscount() BigDecimal
+        +getTotal() BigDecimal
+        +validateForCheckout()
+        +place(LocalDateTime)
+        +advance()
+        +cancel()
+    }
+    Order "1" o-- "0..*" OrderItem
+
+    class OrderState {
+        <<interface>>
+        +status() OrderStatus
+        +place() OrderState
+        +advance() OrderState
+        +cancel() OrderState
+        +isEditable() boolean
+    }
+    Order --> OrderState
+    OrderState <|.. Draft
+    OrderState <|.. Placed
+    OrderState <|.. Preparing
+    OrderState <|.. Baking
+    OrderState <|.. Ready
+    OrderState <|.. Completed
+    OrderState <|.. Cancelled
+
+    class PricingRule {
+        <<interface>>
+        +getDescription() String
+        +discountFor(Order) BigDecimal
+    }
+    class PercentOffPromo {
+        -String code
+        -int percent
+    }
+    Order --> PricingRule
+    PricingRule <|.. PercentOffPromo
+
+    class PizzaSize {
+        <<enumeration>>
+        PERSONAL
+        MEDIUM
+        LARGE
+    }
+    class CrustType {
+        <<enumeration>>
+        THIN
+        REGULAR
+        THICK
+        CAULIFLOWER
+    }
+    class OrderStatus {
+        <<enumeration>>
+        DRAFT
+        PLACED
+        PREPARING
+        BAKING
+        READY
+        COMPLETED
+        CANCELLED
+    }

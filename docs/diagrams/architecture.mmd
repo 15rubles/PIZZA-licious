@@ -1,0 +1,31 @@
+flowchart LR
+    customer(["Customer<br/>browser"])
+    cook(["Kitchen staff<br/>browser"])
+
+    subgraph docker["docker compose"]
+        direction LR
+        subgraph cw["customer-web :3000"]
+            cwn["nginx<br/>React customer app"]
+        end
+        subgraph kw["kitchen-web :3001"]
+            kwn["nginx<br/>React kitchen board"]
+        end
+        subgraph be["backend :8080"]
+            api["Spring Boot REST API<br/>Spring Security sessions + CSRF"]
+            sse["OrderEventHub<br/>Server-Sent Events"]
+            rcp["ReceiptFileListener"]
+        end
+        db[("PostgreSQL 16<br/>Flyway schema")]
+        files[/"./receipts<br/>.txt files"/]
+    end
+
+    customer -- "localhost:3000" --> cwn
+    cook -- "kitchen.localhost:3001" --> kwn
+    cwn -- "/api proxy" --> api
+    kwn -- "/api proxy" --> api
+    api -- "JPA" --> db
+    api -. "after commit" .-> sse
+    api -. "after commit" .-> rcp
+    rcp --> files
+    sse -. "status events" .-> cwn
+    sse -. "order events" .-> kwn

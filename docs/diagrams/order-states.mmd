@@ -1,0 +1,13 @@
+stateDiagram-v2
+    direction LR
+    [*] --> DRAFT : customer starts an order
+    DRAFT --> PLACED : checkout
+    DRAFT --> [*] : customer deletes draft
+    PLACED --> PREPARING : kitchen ADVANCE
+    PREPARING --> BAKING : kitchen ADVANCE
+    BAKING --> READY : kitchen ADVANCE
+    READY --> COMPLETED : kitchen ADVANCE
+    PLACED --> CANCELLED : customer or kitchen CANCEL
+    PREPARING --> CANCELLED : customer or kitchen CANCEL
+    COMPLETED --> [*]
+    CANCELLED --> [*]

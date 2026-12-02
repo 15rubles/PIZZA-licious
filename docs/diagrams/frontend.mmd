@@ -1,0 +1,51 @@
+flowchart TB
+    subgraph customer["customer-web (localhost:3000)"]
+        direction TB
+        cmain["main.tsx<br/>QueryClient, Router, Toasts"]
+        login["/login<br/>LoginPage"]
+        layout["Layout<br/>header, cart pill, footer"]
+        menu["/<br/>MenuPage"]
+        builder["/build<br/>PizzaBuilder dialog"]
+        cart["/order<br/>CartPage"]
+        orders["/orders<br/>OrdersPage"]
+        status["/orders/:id<br/>OrderStatusPage"]
+        cdata["data.ts<br/>queries + mutations"]
+        pricing["pricing.ts<br/>price preview"]
+        cmain --> login
+        cmain --> layout
+        layout --> menu --> builder
+        layout --> cart
+        layout --> orders
+        layout --> status
+        builder --> pricing
+        menu & builder & cart & orders & status --> cdata
+    end
+
+    subgraph kitchen["kitchen-web (kitchen.localhost:3001)"]
+        direction TB
+        kmain["main.tsx<br/>QueryClient, Router, Toasts"]
+        klogin["/login<br/>LoginPage"]
+        board["/<br/>BoardPage<br/>4 columns + OrderTicket"]
+        kboard["board.ts<br/>grouping, late orders"]
+        kmain --> klogin
+        kmain --> board --> kboard
+    end
+
+    subgraph shared["@pizza/shared"]
+        direction LR
+        api["api.ts<br/>fetch + CSRF + ApiError"]
+        auth["auth.tsx<br/>useMe, useLogin, RequireRole"]
+        live["live.ts<br/>useLiveUpdates (EventSource)"]
+        ui["art.tsx, toast.tsx, format.ts<br/>styles.css, types.ts<br/>(used by every page)"]
+        auth --> api
+    end
+
+    cdata --> api
+    login & klogin --> auth
+    status --> live
+    board --> live
+    board --> api
+
+    backend[("Spring Boot API<br/>/api/...")]
+    api -- "REST (JSON)" --> backend
+    live -- "SSE" --> backend
