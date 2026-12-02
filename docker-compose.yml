@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pizzalicious
+      POSTGRES_USER: pizza
+      POSTGRES_PASSWORD: pizza
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pizza -d pizzalicious"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/pizzalicious
+      DB_USER: pizza
+      DB_PASSWORD: pizza
+      RECEIPTS_DIR: /app/receipts
+      TIME_ZONE: America/Los_Angeles
+      EMPLOYEE_EMAIL: ${EMPLOYEE_EMAIL:-kitchen@pizzalicious.local}
+      EMPLOYEE_PASSWORD: ${EMPLOYEE_PASSWORD:-kitchen-dev-password}
+    volumes:
+      - ./receipts:/app/receipts
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Customer site: http://localhost:3000
+  customer-web:
+    build:
+      context: ./frontend
+      args:
+        APP: customer-web
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+  # Kitchen board: http://kitchen.localhost:3001
+  # A different host name on purpose: cookies are shared across ports on the same host, so
+  # with plain "localhost" a kitchen login would replace the customer login in the same browser.
+  kitchen-web:
+    build:
+      context: ./frontend
+      args:
+        APP: kitchen-web
+    ports:
+      - "3001:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
