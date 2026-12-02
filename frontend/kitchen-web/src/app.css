@@ -1,0 +1,94 @@
+:root {
+  --k-bg: #17130F;
+  --k-card: #241E19;
+  --k-line: #3A3029;
+  --k-text: #F5EFE9;
+  --k-text-2: #D8CEC5;
+  --k-muted: #B3A89E;
+  --c-placed: #7FB2FF;
+  --c-preparing: #F2B33D;
+  --c-baking: #F28A4A;
+  --c-ready: #5CCB95;
+  color-scheme: dark;
+}
+
+body { background: var(--k-bg); color: var(--k-text); }
+a { color: var(--k-text); }
+.dim { color: var(--k-muted); }
+
+.kitchen { min-height: 100vh; }
+
+.kitchen-header { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 16px 28px; border-bottom: 1px solid #2E2620; }
+.kitchen-brand { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 900; letter-spacing: -0.02em; }
+.kitchen-brand .dim { font-weight: 800; }
+
+.kitchen-live { background: #1F3A2A; color: #8FE0B4; }
+.kitchen-live::before { background: #4CC38A; }
+.kitchen-live[data-state='connecting'] { background: #3A2A12; color: #F7D58A; }
+.kitchen-live[data-state='offline'] { background: #3A2A12; color: #F7D58A; }
+.kitchen-live[data-state='offline']::before { background: #F2B33D; }
+
+.filter-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 5px; background: var(--k-card); border-radius: 999px; }
+.filter-chips button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--k-text-2); font: 800 14px var(--font); cursor: pointer; }
+.filter-chips button:hover { background: #2E2620; }
+.filter-chips button[aria-pressed='true'] { background: var(--k-text); color: var(--k-bg); }
+.chip-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--k-line); color: var(--k-text); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.filter-chips button[aria-pressed='true'] .chip-count { background: #D8CEC5; color: var(--k-bg); }
+
+.kitchen-user { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 15px; font-weight: 700; color: var(--k-text-2); }
+
+.btn.kitchen-ghost { background: var(--k-card); color: var(--k-text-2); border: 2px solid var(--k-line); font-size: 14px; }
+.btn.kitchen-ghost:hover:not(:disabled) { color: var(--k-text); border-color: #5A4A3E; }
+
+.kitchen-main { padding: 24px 28px 96px; overflow-x: auto; }
+
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; min-width: 1080px; align-items: start; }
+.board-single { grid-template-columns: 1fr; min-width: 0; }
+.board-single .column-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+
+.board-column { display: flex; flex-direction: column; gap: 14px; --col: var(--k-text); }
+.col-PLACED { --col: var(--c-placed); }
+.col-PREPARING { --col: var(--c-preparing); }
+.col-BAKING { --col: var(--c-baking); }
+.col-READY { --col: var(--c-ready); }
+
+.column-head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 8px; border-bottom: 4px solid var(--col); }
+.column-head h2 { font-size: 20px; letter-spacing: 0.02em; text-transform: uppercase; }
+.column-count { min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px; background: var(--col); color: var(--k-bg); font-weight: 900; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
+.column-empty { margin: 8px 4px; color: var(--k-muted); font-weight: 700; }
+.column-cards { display: flex; flex-direction: column; gap: 14px; }
+
+.ticket { background: var(--k-card); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 14px; border: 2px solid var(--k-card); animation: arrive 400ms ease-out; }
+.ticket.late { border-color: #A8300F; }
+@keyframes arrive { from { transform: translateY(-6px); opacity: 0; } }
+
+.ticket-head { display: flex; align-items: center; gap: 10px; }
+.ticket-id { font-size: 24px; font-weight: 900; }
+.ticket-customer { font-size: 15px; font-weight: 700; color: var(--k-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-timer { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border-radius: 999px; background: var(--k-line); color: var(--k-text); font-weight: 900; font-size: 14px; white-space: nowrap; }
+.ticket-timer.late { background: #5A1E12; color: #FFB59E; }
+
+.ticket-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ticket-items li { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 3px solid var(--k-line); }
+.ticket-item-name { font-size: 17px; font-weight: 900; }
+.ticket-meta { font-size: 14px; font-weight: 700; color: var(--k-text-2); }
+.ticket-detail { font-size: 14px; line-height: 1.5; color: var(--k-muted); }
+.extra-tag { display: inline-block; padding: 0 6px; margin: 1px 0; border-radius: 6px; background: var(--c-preparing); color: var(--k-bg); font-weight: 900; font-size: 12px; letter-spacing: 0.04em; }
+
+.ticket-actions { display: flex; gap: 8px; align-items: center; }
+.ticket-actions.confirm { flex-wrap: wrap; font-weight: 800; }
+.ticket-actions.confirm span { flex: 1 1 100%; }
+.btn.ticket-advance { flex: 1 1 auto; min-height: 52px; border-radius: 14px; background: var(--col); color: var(--k-bg); font-size: 16px; font-weight: 900; }
+.btn.ticket-advance:hover:not(:disabled) { filter: brightness(1.08); }
+.btn.ticket-advance:disabled { opacity: 0.7; }
+.btn.ticket-cancel-yes { background: #A8300F; color: #ffffff; }
+
+.toast-kitchen { background: #3A2A12; border: 2px solid var(--c-preparing); color: var(--k-text); }
+.toast-kitchen svg:first-child { color: var(--c-preparing); }
+
+.kitchen-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.kitchen-login-card { width: 100%; max-width: 420px; background: var(--k-card); border-radius: 28px; padding: 36px; display: flex; flex-direction: column; gap: 18px; }
+.kitchen-login-card h1 { font-size: 30px; }
+.kitchen-login-card .field label { color: var(--k-text-2); }
+.kitchen-login-card .input { background: var(--k-bg); border-color: var(--k-line); color: var(--k-text); }
+.kitchen-login-card .input:focus { border-color: var(--accent); background: var(--k-bg); }
