@@ -1,0 +1,25 @@
+{
+  "name": "pizza-licious-frontend",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "customer-web",
+    "kitchen-web"
+  ],
+  "scripts": {
+    "dev:customer": "npm run dev -w customer-web",
+    "dev:kitchen": "npm run dev -w kitchen-web",
+    "build": "npm run build -w customer-web && npm run build -w kitchen-web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "lint": "oxlint shared/src customer-web/src kitchen-web/src"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "jsdom": "^31.0.1",
+    "oxlint": "^1.96.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
