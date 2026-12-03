@@ -11,8 +11,12 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 public abstract class Topping {
+    @Getter
     private final String name;
 
     protected Topping(String name) {
@@ -20,10 +24,6 @@ public abstract class Topping {
             throw new IllegalArgumentException("Topping name is required");
         }
         this.name = name;
-    }
-
-    public String getName() {
-        return name;
     }
 
     public abstract ToppingCategory getCategory();
@@ -186,6 +186,7 @@ public abstract class Topping {
         }
     }
 
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class ToppingCatalog {
         public static final List<Topping> MEATS = Stream.of(
                 "pepperoni", "sausage", "ham", "bacon", "chicken", "meatball")
@@ -212,9 +213,6 @@ public abstract class Topping {
 
         private static final Map<String, Topping> BY_NAME = ALL.stream()
                 .collect(Collectors.toUnmodifiableMap(t -> t.getName(), Function.identity()));
-
-        private ToppingCatalog() {
-        }
 
         public static Optional<Topping> find(String name) {
             if (name == null) {

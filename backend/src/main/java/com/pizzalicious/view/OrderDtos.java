@@ -21,11 +21,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class OrderDtos {
-    private OrderDtos() {
-    }
-
     public record AddPizzaRequest(
             String signature,
             PizzaSize size,

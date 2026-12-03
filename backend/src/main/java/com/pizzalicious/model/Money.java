@@ -2,12 +2,12 @@ package com.pizzalicious.model;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Money {
     public static final BigDecimal ZERO = of("0.00");
-
-    private Money() {
-    }
 
     public static BigDecimal of(String amount) {
         return new BigDecimal(amount).setScale(2, RoundingMode.HALF_UP);

@@ -11,6 +11,10 @@ import java.io.Serial;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -30,19 +34,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class AuthService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextHolderStrategy contextHolder = SecurityContextHolder.getContextHolderStrategy();
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
-
-    public AuthService(UserRepository users, PasswordEncoder passwordEncoder,
-                       AuthenticationManager authenticationManager) {
-        this.users = users;
-        this.passwordEncoder = passwordEncoder;
-        this.authenticationManager = authenticationManager;
-    }
 
     @Transactional
     public UserEntity registerCustomer(AuthDtos.RegisterRequest request) {
@@ -75,6 +73,8 @@ public class AuthService {
         return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
+    @Getter
+    @AllArgsConstructor
     public static class AppUserDetails implements UserDetails, CredentialsContainer {
         @Serial
         private static final long serialVersionUID = 1L;
@@ -83,35 +83,12 @@ public class AuthService {
         private final String email;
         private final String name;
         private final Role role;
+        @Getter(AccessLevel.NONE)
         private String passwordHash;
-
-        public AppUserDetails(Long id, String email, String name, Role role, String passwordHash) {
-            this.id = id;
-            this.email = email;
-            this.name = name;
-            this.role = role;
-            this.passwordHash = passwordHash;
-        }
 
         public static AppUserDetails from(UserEntity user) {
             return new AppUserDetails(user.getId(), user.getEmail(), user.getName(), user.getRole(),
                     user.getPasswordHash());
-        }
-
-        public Long getId() {
-            return id;
-        }
-
-        public String getEmail() {
-            return email;
-        }
-
-        public String getName() {
-            return name;
-        }
-
-        public Role getRole() {
-            return role;
         }
 
         @Override
@@ -156,12 +133,9 @@ public class AuthService {
     }
 
     @Service
+    @RequiredArgsConstructor
     public static class AppUserDetailsService implements UserDetailsService {
         private final UserRepository users;
-
-        public AppUserDetailsService(UserRepository users) {
-            this.users = users;
-        }
 
         @Override
         public UserDetails loadUserByUsername(String email) {

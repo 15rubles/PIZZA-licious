@@ -35,10 +35,17 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Entity
 @Table(name = "orders")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class OrderEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,6 +55,7 @@ public class OrderEntity {
     @JoinColumn(name = "customer_id")
     private UserEntity customer;
 
+    @Setter
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private OrderStatus status;
@@ -61,12 +69,14 @@ public class OrderEntity {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal total = BigDecimal.ZERO;
 
+    @Setter
     @Column(name = "promo_code")
     private String promoCode;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Setter
     @Column(name = "placed_at")
     private Instant placedAt;
 
@@ -76,10 +86,8 @@ public class OrderEntity {
 
     @OneToMany(mappedBy = "parentOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position ASC")
+    @Getter(AccessLevel.NONE)
     private List<OrderItemEntity> items = new ArrayList<>();
-
-    protected OrderEntity() {
-    }
 
     public OrderEntity(UserEntity customer) {
         this.customer = customer;
@@ -112,58 +120,6 @@ public class OrderEntity {
         this.total = total;
     }
 
-    public Long getId() {
-        return id;
-    }
-
-    public UserEntity getCustomer() {
-        return customer;
-    }
-
-    public OrderStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(OrderStatus status) {
-        this.status = status;
-    }
-
-    public BigDecimal getSubtotal() {
-        return subtotal;
-    }
-
-    public BigDecimal getDiscount() {
-        return discount;
-    }
-
-    public BigDecimal getTotal() {
-        return total;
-    }
-
-    public String getPromoCode() {
-        return promoCode;
-    }
-
-    public void setPromoCode(String promoCode) {
-        this.promoCode = promoCode;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public Instant getPlacedAt() {
-        return placedAt;
-    }
-
-    public void setPlacedAt(Instant placedAt) {
-        this.placedAt = placedAt;
-    }
-
-    public Long getVersion() {
-        return version;
-    }
-
     public List<OrderItemEntity> getItems() {
         return Collections.unmodifiableList(items);
     }
@@ -172,6 +128,7 @@ public class OrderEntity {
     @Table(name = "order_items")
     @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
     @DiscriminatorColumn(name = "item_type", discriminatorType = DiscriminatorType.STRING, length = 20)
+    @Getter
     public abstract static class OrderItemEntity {
         @Id
         @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -188,43 +145,32 @@ public class OrderEntity {
             this.parentOrder = order;
             this.position = position;
         }
-
-        public Long getId() {
-            return id;
-        }
-
-        public OrderEntity getParentOrder() {
-            return parentOrder;
-        }
-
-        public Integer getPosition() {
-            return position;
-        }
     }
 
     @Entity
     @DiscriminatorValue("PIZZA")
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
     public static class PizzaItemEntity extends OrderItemEntity {
         @Enumerated(EnumType.STRING)
         @Column(name = "pizza_size")
         private PizzaSize pizzaSize;
 
         @Enumerated(EnumType.STRING)
+        @Getter
         @Column(name = "crust")
         private CrustType crust;
 
         @Column(name = "stuffed_crust")
         private Boolean stuffedCrust;
 
+        @Getter
         @Column(name = "signature_name")
         private String signatureKey;
 
+        @Getter
         @ElementCollection
         @CollectionTable(name = "pizza_toppings", joinColumns = @JoinColumn(name = "order_item_id"))
         private List<PizzaToppingValue> toppings = new ArrayList<>();
-
-        protected PizzaItemEntity() {
-        }
 
         public PizzaItemEntity(PizzaSize size, CrustType crust, boolean stuffedCrust, String signatureKey,
                                List<PizzaToppingValue> toppings) {
@@ -239,36 +185,23 @@ public class OrderEntity {
             return pizzaSize;
         }
 
-        public CrustType getCrust() {
-            return crust;
-        }
-
         public boolean isStuffedCrust() {
             return Boolean.TRUE.equals(stuffedCrust);
-        }
-
-        public String getSignatureKey() {
-            return signatureKey;
-        }
-
-        public List<PizzaToppingValue> getToppings() {
-            return toppings;
         }
     }
 
     @Entity
     @DiscriminatorValue("DRINK")
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
     public static class DrinkItemEntity extends OrderItemEntity {
         @Enumerated(EnumType.STRING)
         @Column(name = "drink_size")
         private DrinkSize drinkSize;
 
         @Enumerated(EnumType.STRING)
+        @Getter
         @Column(name = "drink_flavor")
         private DrinkFlavor flavor;
-
-        protected DrinkItemEntity() {
-        }
 
         public DrinkItemEntity(DrinkSize size, DrinkFlavor flavor) {
             this.drinkSize = size;
@@ -278,24 +211,15 @@ public class OrderEntity {
         public DrinkSize getSize() {
             return drinkSize;
         }
-
-        public DrinkFlavor getFlavor() {
-            return flavor;
-        }
     }
 
     @Entity
     @DiscriminatorValue("GARLIC_KNOTS")
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
+    @AllArgsConstructor
     public static class GarlicKnotsItemEntity extends OrderItemEntity {
         @Column(name = "quantity")
         private Integer quantity;
-
-        protected GarlicKnotsItemEntity() {
-        }
-
-        public GarlicKnotsItemEntity(int quantity) {
-            this.quantity = quantity;
-        }
 
         public int getQuantity() {
             return quantity == null ? 1 : quantity;
@@ -303,48 +227,22 @@ public class OrderEntity {
     }
 
     @Embeddable
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
+    @AllArgsConstructor
+    @EqualsAndHashCode
     public static class PizzaToppingValue {
         @Column(name = "topping_id", nullable = false)
         private Long toppingId;
 
         @Column(name = "extra", nullable = false)
         private boolean extra;
-
-        protected PizzaToppingValue() {
-        }
-
-        public PizzaToppingValue(Long toppingId, boolean extra) {
-            this.toppingId = toppingId;
-            this.extra = extra;
-        }
-
-        public Long getToppingId() {
-            return toppingId;
-        }
-
-        public boolean isExtra() {
-            return extra;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
-            }
-            if (!(o instanceof PizzaToppingValue other)) {
-                return false;
-            }
-            return extra == other.extra && Objects.equals(toppingId, other.toppingId);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(toppingId, extra);
-        }
     }
 
     @Entity
     @Table(name = "order_status_history")
+    @Getter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
     public static class OrderStatusHistoryEntity {
         @Id
         @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -368,9 +266,6 @@ public class OrderEntity {
         @Column(name = "changed_at", nullable = false)
         private Instant changedAt;
 
-        protected OrderStatusHistoryEntity() {
-        }
-
         public OrderStatusHistoryEntity(Long orderId, OrderStatus fromStatus, OrderStatus toStatus,
                                         UserEntity changedBy, Instant changedAt) {
             this.orderId = orderId;
@@ -378,30 +273,6 @@ public class OrderEntity {
             this.toStatus = toStatus;
             this.changedBy = changedBy;
             this.changedAt = changedAt;
-        }
-
-        public Long getId() {
-            return id;
-        }
-
-        public Long getOrderId() {
-            return orderId;
-        }
-
-        public OrderStatus getFromStatus() {
-            return fromStatus;
-        }
-
-        public OrderStatus getToStatus() {
-            return toStatus;
-        }
-
-        public UserEntity getChangedBy() {
-            return changedBy;
-        }
-
-        public Instant getChangedAt() {
-            return changedAt;
         }
     }
 }

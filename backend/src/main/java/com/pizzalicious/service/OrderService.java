@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
+@RequiredArgsConstructor
 public class OrderService {
     private final OrderRepository orders;
     private final UserRepository users;
@@ -55,22 +57,6 @@ public class OrderService {
     private final ReceiptService receiptService;
     private final OrderStatusRecorder statusRecorder;
     private final Clock clock;
-
-    public OrderService(OrderRepository orders, UserRepository users, ReceiptRepository receipts,
-                        OrderMapper mapper, OrderResponseFactory responses, PizzaAssembler pizzaAssembler,
-                        PromoCodeService promoCodes, ReceiptService receiptService,
-                        OrderStatusRecorder statusRecorder, Clock clock) {
-        this.orders = orders;
-        this.users = users;
-        this.receipts = receipts;
-        this.mapper = mapper;
-        this.responses = responses;
-        this.pizzaAssembler = pizzaAssembler;
-        this.promoCodes = promoCodes;
-        this.receiptService = receiptService;
-        this.statusRecorder = statusRecorder;
-        this.clock = clock;
-    }
 
     public OrderResponse create(Long customerId) {
         OrderEntity entity = orders.saveAndFlush(new OrderEntity(users.getReferenceById(customerId)));
@@ -272,19 +258,12 @@ public class OrderService {
     }
 
     @Component
+    @RequiredArgsConstructor
     public static class OrderStatusRecorder {
         private final OrderStatusHistoryRepository history;
         private final UserRepository users;
         private final ApplicationEventPublisher events;
         private final Clock clock;
-
-        public OrderStatusRecorder(OrderStatusHistoryRepository history, UserRepository users,
-                                   ApplicationEventPublisher events, Clock clock) {
-            this.history = history;
-            this.users = users;
-            this.events = events;
-            this.clock = clock;
-        }
 
         @Transactional(propagation = Propagation.MANDATORY)
         public void record(OrderEntity order, OrderStatus from, OrderStatus to, Long actorUserId) {

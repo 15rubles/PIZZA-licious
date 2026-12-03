@@ -3,6 +3,8 @@ package com.pizzalicious.model;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 public abstract class OrderItem {
     public abstract ItemType getType();
@@ -19,6 +21,7 @@ public abstract class OrderItem {
         GARLIC_KNOTS
     }
 
+    @Getter
     public static class Drink extends OrderItem {
         private final DrinkSize size;
         private final DrinkFlavor flavor;
@@ -26,14 +29,6 @@ public abstract class OrderItem {
         public Drink(DrinkSize size, DrinkFlavor flavor) {
             this.size = Objects.requireNonNull(size, "Drink size is required");
             this.flavor = Objects.requireNonNull(flavor, "Drink flavor is required");
-        }
-
-        public DrinkSize getSize() {
-            return size;
-        }
-
-        public DrinkFlavor getFlavor() {
-            return flavor;
         }
 
         @Override
@@ -57,6 +52,7 @@ public abstract class OrderItem {
         }
     }
 
+    @Getter
     public enum DrinkSize {
         SMALL("Small", "2.00"),
         MEDIUM("Medium", "2.50"),
@@ -69,16 +65,10 @@ public abstract class OrderItem {
             this.displayName = displayName;
             this.price = Money.of(price);
         }
-
-        public String getDisplayName() {
-            return displayName;
-        }
-
-        public BigDecimal getPrice() {
-            return price;
-        }
     }
 
+    @Getter
+    @RequiredArgsConstructor
     public enum DrinkFlavor {
         COLA("Cola"),
         DIET_COLA("Diet Cola"),
@@ -87,16 +77,9 @@ public abstract class OrderItem {
         ROOT_BEER("Root Beer");
 
         private final String displayName;
-
-        DrinkFlavor(String displayName) {
-            this.displayName = displayName;
-        }
-
-        public String getDisplayName() {
-            return displayName;
-        }
     }
 
+    @Getter
     public static class GarlicKnots extends OrderItem {
         public static final BigDecimal UNIT_PRICE = Money.of("1.50");
 
@@ -111,10 +94,6 @@ public abstract class OrderItem {
                 throw new IllegalArgumentException("Quantity must be at least 1");
             }
             this.quantity = quantity;
-        }
-
-        public int getQuantity() {
-            return quantity;
         }
 
         @Override

@@ -17,8 +17,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -153,19 +153,13 @@ public class AppConfig {
         }
     }
 
+    @Slf4j
     @Component
+    @RequiredArgsConstructor
     public static class EmployeeAccountInitializer implements ApplicationRunner {
-        private static final Logger log = LoggerFactory.getLogger(EmployeeAccountInitializer.class);
-
         private final AppProperties properties;
         private final UserRepository users;
         private final PasswordEncoder passwordEncoder;
-
-        public EmployeeAccountInitializer(AppProperties properties, UserRepository users, PasswordEncoder passwordEncoder) {
-            this.properties = properties;
-            this.users = users;
-            this.passwordEncoder = passwordEncoder;
-        }
 
         @Override
         @Transactional

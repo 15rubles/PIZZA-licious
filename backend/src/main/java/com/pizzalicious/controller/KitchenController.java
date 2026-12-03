@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,14 +27,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RestController
 @RequestMapping("/api/kitchen")
 @Tag(name = "Kitchen")
+@RequiredArgsConstructor
 public class KitchenController {
     private final KitchenService kitchen;
     private final OrderEventHub eventHub;
-
-    public KitchenController(KitchenService kitchen, OrderEventHub eventHub) {
-        this.kitchen = kitchen;
-        this.eventHub = eventHub;
-    }
 
     @Operation(summary = "Order queue, oldest first. Default: PLACED, PREPARING, BAKING, READY")
     @GetMapping("/orders")

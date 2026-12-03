@@ -14,10 +14,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 
 public class Pizza extends OrderItem {
+    @Getter
     private PizzaSize size;
+    @Getter
     private CrustType crust;
+    @Getter
+    @Setter
     private boolean stuffedCrust;
     private final List<PizzaTopping> toppings = new ArrayList<>();
 
@@ -98,22 +107,6 @@ public class Pizza extends OrderItem {
         this.crust = Objects.requireNonNull(crust, "Crust type is required");
     }
 
-    public void setStuffedCrust(boolean stuffedCrust) {
-        this.stuffedCrust = stuffedCrust;
-    }
-
-    public PizzaSize getSize() {
-        return size;
-    }
-
-    public CrustType getCrust() {
-        return crust;
-    }
-
-    public boolean isStuffedCrust() {
-        return stuffedCrust;
-    }
-
     public List<PizzaTopping> getToppings() {
         return Collections.unmodifiableList(toppings);
     }
@@ -152,14 +145,12 @@ public class Pizza extends OrderItem {
         }
     }
 
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class Builder {
         private PizzaSize size;
         private CrustType crust;
         private boolean stuffedCrust;
         private final List<PizzaTopping> toppings = new ArrayList<>();
-
-        private Builder() {
-        }
 
         public Builder size(PizzaSize size) {
             this.size = size;
@@ -212,9 +203,12 @@ public class Pizza extends OrderItem {
         MEDIUM(12, "Medium", "12.00", "3.00"),
         LARGE(16, "Large", "16.50", "4.00");
 
+        @Getter
         private final int inches;
         private final String label;
+        @Getter
         private final BigDecimal crustPrice;
+        @Getter
         private final BigDecimal stuffedCrustPrice;
 
         PizzaSize(int inches, String label, String crustPrice, String stuffedCrustPrice) {
@@ -224,23 +218,13 @@ public class Pizza extends OrderItem {
             this.stuffedCrustPrice = Money.of(stuffedCrustPrice);
         }
 
-        public int getInches() {
-            return inches;
-        }
-
-        public BigDecimal getCrustPrice() {
-            return crustPrice;
-        }
-
-        public BigDecimal getStuffedCrustPrice() {
-            return stuffedCrustPrice;
-        }
-
         public String getDisplayName() {
             return label + " " + inches + "\"";
         }
     }
 
+    @Getter
+    @RequiredArgsConstructor
     public enum CrustType {
         THIN("Thin"),
         REGULAR("Regular"),
@@ -248,14 +232,6 @@ public class Pizza extends OrderItem {
         CAULIFLOWER("Cauliflower");
 
         private final String displayName;
-
-        CrustType(String displayName) {
-            this.displayName = displayName;
-        }
-
-        public String getDisplayName() {
-            return displayName;
-        }
     }
 
     public record PizzaTopping(Topping topping, boolean extra) {
@@ -334,15 +310,13 @@ public class Pizza extends OrderItem {
         }
     }
 
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class SignaturePizzaFactory {
         private static final Map<String, Supplier<SignaturePizza>> RECIPES = new LinkedHashMap<>();
 
         static {
             RECIPES.put(Margherita.KEY, Margherita::new);
             RECIPES.put(Veggie.KEY, Veggie::new);
-        }
-
-        private SignaturePizzaFactory() {
         }
 
         public static SignaturePizza create(String key) {

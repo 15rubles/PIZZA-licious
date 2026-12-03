@@ -10,11 +10,17 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "receipts")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ReceiptEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -26,6 +32,7 @@ public class ReceiptEntity {
     @Column(name = "receipt_number", nullable = false, unique = true)
     private String receiptNumber;
 
+    @Setter
     @Column(name = "file_name", nullable = false)
     private String fileName;
 
@@ -38,9 +45,6 @@ public class ReceiptEntity {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
-
-    protected ReceiptEntity() {
-    }
 
     public ReceiptEntity(Long orderId, String receiptNumber, String fileName, ReceiptSnapshot snapshot,
                          String textBody) {
@@ -56,38 +60,6 @@ public class ReceiptEntity {
         if (createdAt == null) {
             createdAt = Instant.now();
         }
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public Long getOrderId() {
-        return orderId;
-    }
-
-    public String getReceiptNumber() {
-        return receiptNumber;
-    }
-
-    public String getFileName() {
-        return fileName;
-    }
-
-    public void setFileName(String fileName) {
-        this.fileName = fileName;
-    }
-
-    public ReceiptSnapshot getSnapshot() {
-        return snapshot;
-    }
-
-    public String getTextBody() {
-        return textBody;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 
     public record ReceiptSnapshot(

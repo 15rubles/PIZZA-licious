@@ -22,8 +22,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
@@ -33,14 +35,10 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 @Service
+@RequiredArgsConstructor
 public class ReceiptService {
     private final ReceiptRepository receipts;
     private final ApplicationEventPublisher events;
-
-    public ReceiptService(ReceiptRepository receipts, ApplicationEventPublisher events) {
-        this.receipts = receipts;
-        this.events = events;
-    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public ReceiptEntity createFor(OrderEntity entity, Order order) {
@@ -66,12 +64,10 @@ public class ReceiptService {
                 order.getSubtotal(), discounts, order.getTotal());
     }
 
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class ReceiptFormatter {
         static final int WIDTH = 42;
         private static final DateTimeFormatter PLACED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-        private ReceiptFormatter() {
-        }
 
         public static String format(Order order, String receiptNumber) {
             Objects.requireNonNull(order.getPlacedAt(), "Only placed orders have receipts");
@@ -118,11 +114,9 @@ public class ReceiptService {
         }
     }
 
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class ReceiptFileNames {
         private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
-
-        private ReceiptFileNames() {
-        }
 
         public static String baseName(LocalDateTime placedAt) {
             return placedAt.format(FORMAT);
@@ -133,14 +127,11 @@ public class ReceiptService {
         }
     }
 
+    @RequiredArgsConstructor
     public static class ReceiptFileWriter {
         private static final int MAX_ATTEMPTS = 100;
 
         private final Path directory;
-
-        public ReceiptFileWriter(Path directory) {
-            this.directory = directory;
-        }
 
         public Path write(String baseName, String content) {
             try {
@@ -162,17 +153,12 @@ public class ReceiptService {
         }
     }
 
+    @Slf4j
     @Component
+    @RequiredArgsConstructor
     public static class ReceiptFileListener {
-        private static final Logger log = LoggerFactory.getLogger(ReceiptFileListener.class);
-
         private final ReceiptFileWriter writer;
         private final ReceiptRepository receipts;
-
-        public ReceiptFileListener(ReceiptFileWriter writer, ReceiptRepository receipts) {
-            this.writer = writer;
-            this.receipts = receipts;
-        }
 
         @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
         @Transactional(propagation = Propagation.REQUIRES_NEW)

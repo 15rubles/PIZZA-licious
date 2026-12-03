@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -34,14 +35,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RestController
 @RequestMapping("/api/orders")
 @Tag(name = "Customer orders")
+@RequiredArgsConstructor
 public class OrderController {
     private final OrderService orders;
     private final OrderEventHub eventHub;
-
-    public OrderController(OrderService orders, OrderEventHub eventHub) {
-        this.orders = orders;
-        this.eventHub = eventHub;
-    }
 
     @Operation(summary = "Start a new order (Home screen: New Order)")
     @PostMapping

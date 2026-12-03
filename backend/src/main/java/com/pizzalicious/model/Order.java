@@ -8,15 +8,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 public class Order {
     private final List<OrderItem> items = new ArrayList<>();
     private final List<PricingRule> pricingRules = new ArrayList<>();
     private OrderState state = OrderStates.DRAFT;
+    @Getter
     private LocalDateTime placedAt;
-
-    public Order() {
-    }
 
     public static Order restore(OrderStatus status, LocalDateTime placedAt,
                                 List<? extends OrderItem> items, List<? extends PricingRule> pricingRules) {
@@ -111,10 +112,6 @@ public class Order {
         return state.isEditable();
     }
 
-    public LocalDateTime getPlacedAt() {
-        return placedAt;
-    }
-
     private void ensureEditable() {
         if (!state.isEditable()) {
             throw new InvalidOrderException("Order is " + state.status() + " and can no longer be changed");
@@ -167,6 +164,7 @@ public class Order {
         }
     }
 
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class OrderStates {
         public static final OrderState DRAFT = new Draft();
         public static final OrderState PLACED = new Placed();
@@ -175,9 +173,6 @@ public class Order {
         public static final OrderState READY = new Ready();
         public static final OrderState COMPLETED = new Completed();
         public static final OrderState CANCELLED = new Cancelled();
-
-        private OrderStates() {
-        }
 
         static final class Draft implements OrderState {
             @Override
@@ -284,6 +279,7 @@ public class Order {
         }
     }
 
+    @Getter
     public static class IllegalStatusTransitionException extends RuntimeException {
         private final OrderStatus from;
 
@@ -295,10 +291,6 @@ public class Order {
         public IllegalStatusTransitionException(OrderStatus from, String action) {
             super("Cannot " + action + " an order that is " + from);
             this.from = from;
-        }
-
-        public OrderStatus getFrom() {
-            return from;
         }
     }
 
@@ -317,6 +309,7 @@ public class Order {
     public static class PercentOffPromo implements PricingRule {
         private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
+        @Getter
         private final String code;
         private final int percent;
 
@@ -329,10 +322,6 @@ public class Order {
             }
             this.code = code;
             this.percent = percent;
-        }
-
-        public String getCode() {
-            return code;
         }
 
         @Override

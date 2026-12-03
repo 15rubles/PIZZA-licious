@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -122,14 +123,11 @@ public class OrderMapper {
     }
 
     @Component
+    @RequiredArgsConstructor
     public static class ToppingLookup {
         private final ToppingRepository repository;
         private volatile Map<String, Long> idByName;
         private volatile Map<Long, Topping> toppingById;
-
-        public ToppingLookup(ToppingRepository repository) {
-            this.repository = repository;
-        }
 
         public Long idOf(Topping topping) {
             Long id = idsByName().get(topping.getName());
@@ -176,14 +174,10 @@ public class OrderMapper {
     }
 
     @Component
+    @RequiredArgsConstructor
     public static class OrderResponseFactory {
         private final ReceiptRepository receipts;
         private final OrderStatusHistoryRepository history;
-
-        public OrderResponseFactory(ReceiptRepository receipts, OrderStatusHistoryRepository history) {
-            this.receipts = receipts;
-            this.history = history;
-        }
 
         public OrderResponse summary(OrderEntity entity, Order order) {
             return build(entity, order, null);

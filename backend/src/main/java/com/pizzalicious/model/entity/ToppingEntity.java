@@ -8,9 +8,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "toppings")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ToppingEntity {
     @Id
     private Long id;
@@ -21,19 +26,4 @@ public class ToppingEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ToppingCategory category;
-
-    protected ToppingEntity() {
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public ToppingCategory getCategory() {
-        return category;
-    }
 }

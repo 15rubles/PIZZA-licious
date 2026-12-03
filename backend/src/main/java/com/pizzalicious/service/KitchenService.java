@@ -13,12 +13,14 @@ import com.pizzalicious.view.OrderDtos.StatusChangeRequest;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
+@RequiredArgsConstructor
 public class KitchenService {
     static final Set<OrderStatus> ACTIVE = EnumSet.of(
             OrderStatus.PLACED, OrderStatus.PREPARING, OrderStatus.BAKING, OrderStatus.READY);
@@ -27,14 +29,6 @@ public class KitchenService {
     private final OrderMapper mapper;
     private final OrderResponseFactory responses;
     private final OrderStatusRecorder statusRecorder;
-
-    public KitchenService(OrderRepository orders, OrderMapper mapper, OrderResponseFactory responses,
-                          OrderStatusRecorder statusRecorder) {
-        this.orders = orders;
-        this.mapper = mapper;
-        this.responses = responses;
-        this.statusRecorder = statusRecorder;
-    }
 
     @Transactional(readOnly = true)
     public List<OrderResponse> queue(Set<OrderStatus> statuses) {
