@@ -1,6 +1,5 @@
 # PIZZA-licious
 
-[![CI](https://github.com/15rubles/PIZZA-licious/actions/workflows/ci.yml/badge.svg)](https://github.com/15rubles/PIZZA-licious/actions/workflows/ci.yml)
 
 Point of sale system for PIZZA-licious, a custom pizza shop. Customers build and order pizzas online and follow their order live; kitchen staff see incoming orders and move them through preparation.
 

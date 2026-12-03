@@ -90,8 +90,10 @@ classDiagram
         -List~PricingRule~ pricingRules
         -OrderState state
         -LocalDateTime placedAt
+        +restore(...)$ Order
         +addItem(OrderItem)
         +removeItem(int)
+        +applyPricingRule(PricingRule)
         +getSubtotal() BigDecimal
         +getDiscount() BigDecimal
         +getTotal() BigDecimal
@@ -109,6 +111,7 @@ classDiagram
         +advance() OrderState
         +cancel() OrderState
         +isEditable() boolean
+        +isFinal() boolean
     }
     Order --> OrderState
     OrderState <|.. Draft

@@ -2,9 +2,7 @@
 
 The backend is a Spring Boot 3.5 app (Java 21) in `backend/`, organized as **MVC** with a service layer. Java code lives in `src/main/java/com/pizzalicious/`.
 
-**One file per main class.** Each file holds one main class. Its subclasses, enums and small helpers are **nested** inside it, for example `Pizza.PizzaSize` or `Order.OrderStatus`. That keeps the backend at 29 files without changing any class or any logic.
-
-**How a request flows:** a controller receives the HTTP request, a service loads the order entity from the database, `OrderMapper` turns it into a model `Order`, the model decides what is allowed and what it costs, and the mapper copies the result back to the entity before it is saved. The controller returns a view record as JSON.
+**One file per main class.** Each file holds one main class. Its subclasses, enums and small helpers are **nested** inside it, for example `Pizza.PizzaSize` or `Order.OrderStatus`. That keeps the backend at 29 files.
 
 ```text
 com.pizzalicious
@@ -18,278 +16,433 @@ com.pizzalicious
 └── repository/   OrderRepository, OrderStatusHistoryRepository, ReceiptRepository, ToppingRepository, UserRepository
 ```
 
+## How a request flows
+
+Example: a customer presses **Checkout**.
+
+1. `OrderController.checkout` receives `POST /api/orders/{id}/checkout` and calls `OrderService.checkout`.
+2. `OrderService` loads the `OrderEntity`, but only if it belongs to this customer.
+3. `OrderMapper.toDomain` turns the entity into a model `Order`.
+4. `order.place(now)` runs the business rules: the order is not empty, and the status may move from `DRAFT` to `PLACED`.
+5. `OrderMapper.copyState` writes the new status and totals back to the entity, and Hibernate saves it.
+6. `ReceiptService` saves the receipt, and `OrderStatusRecorder` saves a history row. Both publish events.
+7. After the transaction commits, `OrderEventHub` pushes the new status to the kitchen board and the customer, and `ReceiptFileListener` writes the `.txt` file.
+8. The controller returns an `OrderResponse` (view) as JSON.
+
+**The rule of thumb:** `model/` decides, `service/` coordinates, `model/entity/` stores, `controller/` talks HTTP and `view/` is the JSON shape.
+
+## Contents
+
+- [Project files](#project-files)
+- [PizzaLiciousApplication.java](#pizzaliciousapplicationjava)
+- [config](#config)
+- [model](#model)
+- [model/entity](#modelentity)
+- [view](#view)
+- [controller](#controller)
+- [service](#service)
+- [repository](#repository)
+- [Resources](#resources)
+- [Tests](#tests)
+
 ## Project files
 
 | File | What it does |
 | --- | --- |
-| `backend/pom.xml` | Maven build. Dependencies: Spring Web, Data JPA, Security, Validation, Actuator, Flyway with the PostgreSQL driver, springdoc (Swagger UI), and for tests Testcontainers and Spring Security Test. |
+| `backend/pom.xml` | Maven build. Dependencies: Spring Web, Data JPA, Security, Validation, Actuator, Flyway with the PostgreSQL driver, springdoc (Swagger UI); for tests, Testcontainers and Spring Security Test. |
 | `backend/Dockerfile` | Two-stage image: builds the jar with Maven, then runs it on a slim Java 21 JRE. Creates `/app/receipts` for receipt files. |
 | `backend/.dockerignore` | Keeps `target/` and IDE files out of the Docker build. |
 
-## Application
+## PizzaLiciousApplication.java
 
-Entry point.
+**Purpose:** starts the app. `@SpringBootApplication` turns on component scanning for everything under `com.pizzalicious`, and `@ConfigurationPropertiesScan` picks up `AppConfig.AppProperties`.
 
-### `PizzaLiciousApplication.java`
-
-| Class | What it does |
-| --- | --- |
-| `PizzaLiciousApplication` | Starts Spring Boot. `@ConfigurationPropertiesScan` makes it pick up `AppProperties`. |
+---
 
 ## config
 
-Spring setup: security, settings, Swagger and startup data.
-
 ### `config/AppConfig.java`
+
+**Purpose:** all Spring setup in one place: settings, security, CSRF, the kitchen account and Swagger.
+
+**`AppConfig` itself** creates two beans:
+- a `Clock` in the shop's time zone, so "now" is always shop time and tests can swap in a fixed clock
+- the `ReceiptFileWriter` pointed at the receipts folder
+
+It also turns on `@EnableScheduling`, which the live-update heartbeat needs.
+
+**Nested classes:**
 
 | Class | What it does |
 | --- | --- |
-| `AppConfig` | Creates a `Clock` in the shop's time zone (tests can use a fixed clock), the `ReceiptFileWriter` for the receipts folder, and turns on scheduling for the live-update heartbeat. |
-| `AppConfig.AppProperties` | Typed access to the `app:` settings in `application.yml`: receipts folder, time zone, promo codes, and the kitchen account. |
-| `AppConfig.SecurityConfig` | Security rules. Public: login, register, CSRF, menu, health check, Swagger. `/api/kitchen/**` needs `EMPLOYEE`, `/api/orders/**` needs `CUSTOMER`, everything else needs a login. Without a login the API returns 401 instead of redirecting to a login page. Form login and basic auth are off. Logout at `/api/auth/logout` returns 204. Passwords are hashed with bcrypt. |
-| `AppConfig.SpaCsrfTokenRequestHandler` | CSRF protection that works with a React app: the token lives in a readable `XSRF-TOKEN` cookie and the app sends it back in the `X-XSRF-TOKEN` header on every write. |
-| `AppConfig.EmployeeAccountInitializer` | At startup, creates the kitchen employee account from settings if it doesn't exist yet. Employees can't register themselves. |
-| `AppConfig.OpenApiConfig` | Swagger UI at `/swagger-ui.html` with two groups: the customer API and the kitchen API. |
+| `AppProperties` | A record with typed access to the `app:` block of `application.yml`: `receiptsDir`, `timeZone`, `promoCodes` (code → percent) and `employee` (email, password, name). Its constructor fails fast if a setting is missing, and it gives helpers `receiptsPath()` and `zoneId()`. |
+| `SecurityConfig` | The security rules (`SecurityFilterChain`). Public: login, register, `GET /csrf`, the menu, health check and Swagger. `/api/kitchen/**` needs role `EMPLOYEE`, `/api/orders/**` needs `CUSTOMER`, and everything else needs a login. An anonymous request gets **401** instead of a redirect to a login page. Form login and basic auth are off. `/api/auth/logout` ends the session and returns 204. Also defines the bcrypt `PasswordEncoder` and the `AuthenticationManager` that checks email and password against the database. |
+| `SpaCsrfTokenRequestHandler` | CSRF protection for a single-page app. Spring puts the token in a readable `XSRF-TOKEN` cookie; the React app copies it into the `X-XSRF-TOKEN` header on every POST, PATCH or DELETE. Another site can't read the cookie, so it can't forge the header. |
+| `EmployeeAccountInitializer` | Runs at startup (`ApplicationRunner`). Creates the kitchen employee account from the settings if it doesn't exist yet, because employees can't register themselves. |
+| `OpenApiConfig` | Swagger UI at `/swagger-ui.html`, with two groups: the customer API and the kitchen API. |
+
+---
 
 ## model
 
-The **model**: business rules and prices in plain Java, with no Spring or database code, so it is easy to unit test.
+The **model**: business rules and prices in plain Java. There is no Spring or database code here, so every rule can be unit tested without starting the app.
 
 ### `model/Money.java`
 
-| Class | What it does |
+**Purpose:** one place for money rules. Every amount is a `BigDecimal` with 2 decimals, rounded half-up. `BigDecimal` avoids the rounding errors of `double`.
+
+| Method | What it does |
 | --- | --- |
-| `Money` | Helpers for money: creates `BigDecimal` values, rounds to 2 decimals (half up) and formats as `$12.50`. |
+| `of("12.50")` | Creates an amount. |
+| `normalize(amount)` | Rounds to 2 decimals. |
+| `format(amount)` | Formats for the receipt, for example `$12.50`. |
+| `ZERO` | `0.00`. |
 
 ### `model/OrderItem.java`
 
+**Purpose:** the base class of everything you can put in an order. It is abstract, so it can't be created directly; each subclass says what it is and what it costs.
+
+**Abstract methods every item implements:** `getType()`, `getName()`, `getDetails()` (lines shown under the item on screen and on the receipt), and `getPrice()`. `Order` calls `getPrice()` on every item without knowing which kind it is (**polymorphism**).
+
+**Nested classes:**
+
 | Class | What it does |
 | --- | --- |
-| `OrderItem` | Abstract base of every order line. Each item gives its type, name, detail lines (shown on screen and on the receipt) and price (`getPrice()`). |
-| `OrderItem.ItemType` | Enum: `PIZZA`, `DRINK`, `GARLIC_KNOTS`. Sent to the frontend and used as the database discriminator. |
-| `OrderItem.Drink` | A drink: size + flavor. Price comes from the size. |
-| `OrderItem.DrinkSize` | Enum of drink sizes with display names and prices ($2.00 / $2.50 / $3.00). |
-| `OrderItem.DrinkFlavor` | Enum of drink flavors with display names. |
-| `OrderItem.GarlicKnots` | Garlic knots with a quantity; price is quantity × $1.50. |
+| `ItemType` | Enum `PIZZA`, `DRINK`, `GARLIC_KNOTS`. Sent to the frontend and used as the database discriminator. |
+| `Drink` | A drink: `DrinkSize` + `DrinkFlavor`, both required. Name is "Large Cola"; price comes from the size. |
+| `DrinkSize` | Enum with display name and price: $2.00 / $2.50 / $3.00. |
+| `DrinkFlavor` | Enum: Cola, Diet Cola, Lemonade, Iced Tea, Root Beer. |
+| `GarlicKnots` | Garlic knots with a quantity of at least 1. Price is quantity × $1.50. |
+
+`Pizza` is also an `OrderItem`, but it has its own file.
 
 ### `model/Pizza.java`
 
+**Purpose:** a pizza and everything about it: size, crust, stuffed crust and toppings, plus the price.
+
+**Fields:** `size`, `crust`, `stuffedCrust`, and a list of `PizzaTopping`.
+
+**Key methods:**
+
+| Method | What it does |
+| --- | --- |
+| `getPrice()` | Crust price for the size + every topping's price for that size + stuffed crust if chosen. Each topping prices itself, so `Pizza` doesn't need to know topping prices. |
+| `addTopping(topping, extra)` | Adds a topping. The same topping twice is rejected ("mark it as extra instead"). |
+| `removeTopping(name)`, `setExtra(name, extra)` | Change one topping. |
+| `replaceToppings(list)` | Swaps the whole topping list, **all or nothing**: if one topping is invalid, the old list is put back. |
+| `getToppings(category)` | Toppings of one category, used for the detail lines. |
+| `getDetails()` | For example `Large 16", Thick crust, stuffed crust` and `Meats: pepperoni (extra)`. |
+| `builder()` | Starts a `Builder`. The constructor is `protected`, so a custom pizza can only be made through the builder or a subclass. |
+
+**Nested classes:**
+
 | Class | What it does |
 | --- | --- |
-| `Pizza` | A pizza: size, crust, stuffed crust and a list of toppings. Price = crust price for the size + stuffed crust (if chosen) + every topping's price. Has methods to add, remove and replace toppings and to set "extra". The nested `Pizza.Builder` builds a pizza step by step, like the Add Pizza screen, and `build()` checks that size and crust were chosen (**Builder pattern**). |
-| `Pizza.PizzaSize` | Enum `PERSONAL` (8"), `MEDIUM` (12"), `LARGE` (16") with base crust prices ($8.50 / $12.00 / $16.50) and stuffed-crust prices ($2 / $3 / $4). |
-| `Pizza.CrustType` | Enum `THIN`, `REGULAR`, `THICK`, `CAULIFLOWER` with display names. |
-| `Pizza.PizzaTopping` | Record joining a `Topping` with an `extra` flag. Calculates its own price for a size and its label, such as "pepperoni (extra)". |
-| `Pizza.SignaturePizza` | Abstract base for ready-made pizzas. Adds a `key` (used in the API) and a display name. It extends `Pizza`, so a signature pizza can still be customized. |
-| `Pizza.Margherita` | Medium, regular crust: mozzarella, tomatoes, basil, marinara, olive oil. |
-| `Pizza.Veggie` | Personal, regular crust: bell peppers, spinach, olives, onions, marinara, mozzarella. |
-| `Pizza.SignaturePizzaFactory` | Creates a signature pizza from its key and lists all of them for the menu. The one place that knows the recipes (**Factory pattern**). |
+| `Builder` | **Builder pattern.** Builds a pizza step by step (`size()`, `crust()`, `topping()`, `stuffedCrust()`) like the "Add Pizza" screen. `build()` checks that size and crust were chosen. |
+| `PizzaSize` | Enum `PERSONAL` 8", `MEDIUM` 12", `LARGE` 16", with crust price ($8.50 / $12.00 / $16.50) and stuffed-crust price ($2 / $3 / $4). |
+| `CrustType` | Enum `THIN`, `REGULAR`, `THICK`, `CAULIFLOWER`. All crusts cost the same; only the size matters. |
+| `PizzaTopping` | Record: a `Topping` + `extra` flag. Calculates its price for a size and its label, such as "pepperoni (extra)". |
+| `SignaturePizza` | Abstract base for ready-made pizzas. Adds a `key` (used in the API, such as `margherita`) and a display name. It extends `Pizza`, so a customer can still customize it. |
+| `Margherita` | Medium, regular crust: mozzarella, tomatoes, basil, marinara, olive oil. |
+| `Veggie` | Personal, regular crust: bell peppers, spinach, olives, onions, marinara, mozzarella. |
+| `SignaturePizzaFactory` | **Factory pattern.** `create("margherita")` returns a new pizza; `all()` lists every signature pizza for the menu. It's the only place that knows the recipes. |
 
 ### `model/Topping.java`
 
+**Purpose:** what a topping is and how much it costs.
+
+**`Topping`** is abstract: a name, a category, and `priceFor(size, extra)`. Two toppings are equal if their names match.
+
+**Nested classes:**
+
 | Class | What it does |
 | --- | --- |
-| `Topping` | Abstract base: a name, a category and `priceFor(size, extra)`. Two toppings are equal if their names match. |
-| `Topping.ToppingCategory` | Enum `MEAT`, `CHEESE`, `REGULAR`, `SAUCE`, `SIDE`. |
-| `Topping.PremiumTopping` | Toppings that cost money. `priceFor` is fixed as "base price + extra price if extra"; subclasses only supply the two price tables (**Template Method pattern**). |
-| `Topping.Meat` | Meat prices: $1 / $2 / $3 per size, extra $0.50 / $1.00 / $1.50. |
-| `Topping.Cheese` | Cheese prices: $0.75 / $1.50 / $2.25, extra $0.30 / $0.60 / $0.90. |
-| `Topping.IncludedTopping` | Toppings that are free, including when extra. |
-| `Topping.RegularTopping` | Vegetables such as onions and mushrooms (free). |
-| `Topping.Sauce` | Sauces such as marinara (free). |
-| `Topping.Side` | Sides such as basil or olive oil (free). |
-| `Topping.ToppingCatalog` | Every topping the shop sells, built once as Java objects. Finds a topping by name; an unknown name is rejected. |
+| `ToppingCategory` | Enum `MEAT`, `CHEESE`, `REGULAR`, `SAUCE`, `SIDE`. |
+| `PremiumTopping` | **Template Method pattern.** `priceFor` is `final` and always "base price + extra price if extra"; subclasses only supply the two price tables. |
+| `Meat` | $1 / $2 / $3 per size, extra +$0.50 / $1.00 / $1.50. |
+| `Cheese` | $0.75 / $1.50 / $2.25, extra +$0.30 / $0.60 / $0.90. |
+| `IncludedTopping` | Free toppings: `priceFor` always returns $0, even as extra. |
+| `RegularTopping` | Free vegetables and extras: onions, mushrooms, bell peppers, olives, tomatoes, spinach, basil, pineapple, anchovies. |
+| `Sauce` | Free sauces: marinara, alfredo, pesto, bbq, buffalo, olive oil. |
+| `Side` | Free sides: red pepper, parmesan packet. |
+| `ToppingCatalog` | Every topping the shop sells, created once. Meats: pepperoni, sausage, ham, bacon, chicken, meatball. Cheeses: mozzarella, parmesan, ricotta, goat cheese, feta. `find(name)` and `get(name)` look a topping up (case-insensitive); an unknown name is rejected. |
 
 ### `model/Order.java`
 
+**Purpose:** one customer order and every rule about it: what's in it, what it costs, and which status changes are allowed.
+
+**Fields:** `items` (pizzas, drinks, knots), `pricingRules` (promo codes), `state` (current status, starts as DRAFT) and `placedAt`.
+
+**Key methods:**
+
+| Method | What it does |
+| --- | --- |
+| `addItem`, `removeItem`, `applyPricingRule` | Change the order. They only work while it's a **draft**; afterwards they throw `InvalidOrderException`. |
+| `getSubtotal()` | Sum of all item prices. |
+| `getDiscount()` | Sum of all promo discounts, never more than the subtotal. |
+| `getTotal()` | Subtotal minus discount. |
+| `validateForCheckout()` | The order can't be empty, and an order without pizza must have a drink or garlic knots. |
+| `place(now)` | Checkout: validates, moves to `PLACED`, records the time. |
+| `advance()`, `cancel()` | Status changes, decided by the current state: `state = state.advance()`. |
+| `restore(...)` | Rebuilds an order from database data. Used by `OrderMapper`. |
+
+Lists are returned read-only, so outside code can't bypass the rules (**encapsulation**).
+
+**Nested classes:**
+
 | Class | What it does |
 | --- | --- |
-| `Order` | An order: items, promo rules, status and placed time. Calculates subtotal, discount and total. `validateForCheckout()` enforces the checkout rules, for example that the order is not empty. `place`, `advance` and `cancel` ask the current state what is allowed. Items can only be changed while the order is a draft. `restore(...)` rebuilds an order loaded from the database. |
-| `Order.OrderStatus` | Enum `DRAFT`, `PLACED`, `PREPARING`, `BAKING`, `READY`, `COMPLETED`, `CANCELLED`. `toState()` returns the matching state object. |
-| `Order.OrderState` | Interface for one status. By default every move (`place`, `advance`, `cancel`) throws, so each state only overrides the moves it allows (**State pattern**). |
-| `Order.OrderStates` | One small class per status. Draft → Placed by checkout; Placed → Preparing → Baking → Ready → Completed by `advance`; only Placed and Preparing can be cancelled; Completed and Cancelled are final. |
-| `Order.IllegalStatusTransitionException` | Thrown for a move the current state doesn't allow, such as cancelling a pizza that is already baking. Returned as 409. |
-| `Order.InvalidOrderException` | Thrown when an order breaks a business rule, for example checking out an empty order. Returned as 400. |
-| `Order.PricingRule` | Interface for a discount: a description and `discountFor(order)`. New kinds of discount can be added without changing `Order` (**Strategy pattern**). |
-| `Order.PercentOffPromo` | A promo code that takes a percentage off the subtotal, for example `PIZZA10` = 10%. |
+| `OrderStatus` | Enum `DRAFT`, `PLACED`, `PREPARING`, `BAKING`, `READY`, `COMPLETED`, `CANCELLED`. `toState()` returns the matching state object. |
+| `OrderState` | **State pattern.** Interface for one status. By default every move (`place`, `advance`, `cancel`) throws, so each state only overrides the moves it allows. |
+| `OrderStates` | One small class per status. Draft → Placed by checkout; Placed → Preparing → Baking → Ready → Completed by `advance`; only Placed and Preparing can be cancelled; Completed and Cancelled are final. |
+| `IllegalStatusTransitionException` | Thrown for a move the state doesn't allow, such as cancelling a pizza that is already baking. Returned as **409**. |
+| `InvalidOrderException` | Thrown when an order breaks a rule, such as checking out an empty order. Returned as **400**. |
+| `PricingRule` | **Strategy pattern.** Interface for a discount: `getDescription()` and `discountFor(order)`. New kinds of discount don't change `Order`. |
+| `PercentOffPromo` | A promo code that takes a percentage off the subtotal, for example `PIZZA10` = 10%. |
+
+---
 
 ## model/entity
 
-JPA entities: they mirror the database tables and hold data only; the rules stay in `model/`.
+JPA entities: Java classes that map to database tables. They hold data only; the rules stay in `model/`. Hibernate reads and writes them.
 
 ### `model/entity/UserEntity.java`
 
-| Class | What it does |
-| --- | --- |
-| `UserEntity` | `users` table: email, password hash, name, role. |
-| `UserEntity.Role` | Enum `CUSTOMER`, `EMPLOYEE`. |
+**Purpose:** a row of the `users` table: `email` (unique), `passwordHash` (bcrypt, never the plain password), `name`, `role` and `createdAt`.
+
+**Nested:** `Role`, an enum `CUSTOMER` or `EMPLOYEE`. Spring Security turns it into `ROLE_CUSTOMER` or `ROLE_EMPLOYEE`.
 
 ### `model/entity/OrderEntity.java`
 
-| Class | What it does |
-| --- | --- |
-| `OrderEntity` | `orders` table: customer, status, totals, promo code, created and placed times. Owns its items in order of position. `@Version` adds optimistic locking: if two people change the same order, the second save fails instead of silently overwriting. |
-| `OrderEntity.OrderItemEntity` | Abstract base for `order_items`. Uses **single-table inheritance**: pizzas, drinks and knots share one table, and `item_type` says which kind a row is. |
-| `OrderEntity.PizzaItemEntity` | Pizza row: size, crust, stuffed crust, signature key, and its toppings (stored in `pizza_toppings`). |
-| `OrderEntity.DrinkItemEntity` | Drink row: size and flavor. |
-| `OrderEntity.GarlicKnotsItemEntity` | Garlic knots row: quantity. |
-| `OrderEntity.PizzaToppingValue` | One row of `pizza_toppings`: topping id + extra flag. Embedded in the pizza entity, so it has no id of its own. |
-| `OrderEntity.OrderStatusHistoryEntity` | `order_status_history` table: every status change, with who made it and when. |
+**Purpose:** a row of the `orders` table: customer, status, subtotal, discount, total, promo code, created and placed times.
 
-### `model/entity/ToppingEntity.java`
+**Key parts:**
+- `@Version version`: **optimistic locking.** Every save increments it. If two people change the same order, the second save fails instead of silently overwriting the first. The kitchen sends the version it saw, and a stale one gets 409.
+- `items`: the order's lines, sorted by `position` and saved together with the order (cascade). Removing an item from the list deletes its row.
+
+**Nested classes:**
 
 | Class | What it does |
 | --- | --- |
-| `ToppingEntity` | `toppings` table (read only): name and category. |
+| `OrderItemEntity` | Abstract base for the `order_items` table. Uses **single-table inheritance**: pizzas, drinks and knots share one table, and the `item_type` column says which kind each row is. It mirrors the `OrderItem` class hierarchy. |
+| `PizzaItemEntity` | Pizza row (`item_type = PIZZA`): size, crust, stuffed crust, signature key and its toppings, stored in the `pizza_toppings` table. |
+| `DrinkItemEntity` | Drink row: size and flavor. |
+| `GarlicKnotsItemEntity` | Garlic knots row: quantity. |
+| `PizzaToppingValue` | One row of `pizza_toppings`: topping id + extra flag. Embedded in the pizza, so it has no id of its own. |
+| `OrderStatusHistoryEntity` | A row of `order_status_history`: from status, to status, who changed it and when. The order status page shows the times from here. |
 
 ### `model/entity/ReceiptEntity.java`
 
-| Class | What it does |
-| --- | --- |
-| `ReceiptEntity` | `receipts` table: receipt number, file name, a JSONB snapshot of the order at checkout, and the receipt text. |
-| `ReceiptEntity.ReceiptSnapshot` | Record stored as JSONB: lines, discounts, subtotal and total at checkout time, so the receipt never changes even if prices change later. |
+**Purpose:** a row of the `receipts` table, written once at checkout and never changed: receipt number, file name, the receipt text, and a **JSONB snapshot**.
+
+**Nested:** `ReceiptSnapshot`, a record of the order at checkout time (lines, discounts, subtotal, total), stored as JSON in PostgreSQL. The receipt stays correct even if prices change later.
+
+### `model/entity/ToppingEntity.java`
+
+**Purpose:** a row of the `toppings` table: name and category. Read only. It exists so `pizza_toppings` can reference toppings by id with a foreign key.
+
+---
 
 ## view
 
-The **view**: request and response records, which is the JSON the React apps send and receive.
+The **view**: Java records that define the JSON the React apps send and receive. Validation annotations (`@NotNull`, `@Min`, `@Email` ...) reject bad input before it reaches a service.
 
 ### `view/AuthDtos.java`
 
-| Class | What it does |
+| Record | What it is |
 | --- | --- |
-| `AuthDtos` | Request and response records: `RegisterRequest` (email, password 8–100 characters, name), `LoginRequest`, `UserResponse` (id, email, name, role). |
+| `RegisterRequest` | `{email, password, name}`. Valid email; password 8–100 characters; name required. |
+| `LoginRequest` | `{email, password}`. |
+| `UserResponse` | `{id, email, name, role}`. Never includes the password hash. |
 
 ### `view/OrderDtos.java`
 
-| Class | What it does |
+| Record | What it is |
 | --- | --- |
-| `OrderDtos` | Request and response records with validation: `AddPizzaRequest`, `ToppingSelection`, `AddDrinkRequest`, `AddGarlicKnotsRequest` (1–20), `PromoCodeRequest`, `OrderResponse`, `ItemResponse`, `DiscountResponse`, `StatusChangeResponse`. |
-| `OrderDtos.MenuResponse` | Shape of the menu JSON: sizes with crust prices, crusts, toppings by category with normal and extra prices for every size, drinks, garlic knots price, and the signature pizzas with their price. |
-| `OrderDtos.StatusChangeRequest` | Request body: `action` (`ADVANCE` or `CANCEL`) and `version`. |
-| `OrderDtos.ReceiptResponse` | JSON for `GET /api/orders/{id}/receipt`: number, file name, time, text and snapshot. |
+| `AddPizzaRequest` | `{signature?, size, crust, stuffedCrust, toppings[]}`. With `signature`, starts from that signature pizza; `toppings` replaces the whole list. |
+| `ToppingSelection` | `{name, extra}`. |
+| `AddDrinkRequest` | `{size, flavor}`, both required. |
+| `AddGarlicKnotsRequest` | `{quantity}` between 1 and 20. |
+| `PromoCodeRequest` | `{code}`. |
+| `OrderResponse` | The full order: id, status, version, customer name, items, subtotal, discounts, discount, total, promo code, times, receipt number, and the status history (detail view only). |
+| `ItemResponse` | One line: id, type, name, details, price. |
+| `DiscountResponse` | `{description, amount}`, such as "PIZZA10 (10% off)". |
+| `StatusChangeResponse` | One history entry: from, to, changed by, changed at. |
+| `MenuResponse` | The whole menu, with nested records for sizes, crusts, toppings (normal and extra price for every size), drinks and signature pizzas. |
+| `StatusChangeRequest` | Kitchen request: `{action: ADVANCE or CANCEL, version}`. |
+| `ReceiptResponse` | Receipt number, file name, time, text and snapshot. |
+
+---
 
 ## controller
 
-The **controllers**: they receive HTTP requests, call a service and return a view record.
+The **controllers** handle HTTP: read the request, call one service method, and return a view record. They contain no business rules. `@AuthenticationPrincipal` gives each method the logged-in user, so customer endpoints always work on that customer's own orders.
 
 ### `controller/AuthController.java`
 
-| Class | What it does |
-| --- | --- |
-| `AuthController` | `/api/auth`. `GET /csrf` sets the CSRF cookie; `POST /register` creates a customer and logs them in; `POST /login` logs in; `GET /me` returns the current user. Logout is handled by Spring Security in `SecurityConfig`. |
+`/api/auth`
+- `GET /csrf`: sets the CSRF cookie. The app calls it once before the first POST.
+- `POST /register`: creates a customer and logs them in (201).
+- `POST /login`: logs in and returns the user.
+- `GET /me`: returns the current user, or 401.
+
+Logout is handled by Spring Security (see `SecurityConfig`).
 
 ### `controller/MenuController.java`
 
-| Class | What it does |
-| --- | --- |
-| `MenuController` | `GET /api/menu` (public). Builds the whole menu from the domain classes, so menu prices always match what an order costs. |
+`GET /api/menu` (public). Builds the menu from the model classes (`PizzaSize`, `ToppingCatalog`, `SignaturePizzaFactory` ...), so the prices on the menu always match what an order costs.
 
 ### `controller/OrderController.java`
 
-| Class | What it does |
+`/api/orders`, customers only:
+
+| Endpoint | What it does |
 | --- | --- |
-| `OrderController` | `/api/orders` for customers. Create a draft, list my orders, get one, add a pizza / drink / garlic knots, remove an item, apply or remove a promo code, checkout, cancel or delete, download the receipt (JSON or `.txt`), and `GET /{id}/events` for live status updates. |
+| `POST /` | Start a new draft order (201). |
+| `GET /mine` | My orders, newest first. |
+| `GET /{id}` | One order with totals and history. |
+| `POST /{id}/pizzas`, `/drinks`, `/garlic-knots` | Add an item. |
+| `DELETE /{id}/items/{itemId}` | Remove an item. |
+| `POST` / `DELETE /{id}/promo` | Apply or remove a promo code. |
+| `POST /{id}/checkout` | Place the order and create the receipt. |
+| `DELETE /{id}` | A draft is deleted (204); a placed order becomes CANCELLED (200). |
+| `GET /{id}/receipt` | The receipt as JSON, or `?format=txt` to download the text file. |
+| `GET /{id}/events` | Live status updates (Server-Sent Events) for this order. |
 
 ### `controller/KitchenController.java`
 
-| Class | What it does |
-| --- | --- |
-| `KitchenController` | `/api/kitchen` for employees. `GET /orders` lists the queue (all active orders, or filter by `?status=`); `GET /orders/{id}` returns one order; `PATCH /orders/{id}/status` advances or cancels an order; `GET /events` streams live updates for the board. |
+`/api/kitchen`, employees only:
+- `GET /orders?status=`: the queue, oldest first. Default: placed, preparing, baking, ready.
+- `GET /orders/{id}`: one order.
+- `PATCH /orders/{id}/status`: `{action, version}` to advance or cancel. Returns 409 if the version is stale or the move isn't allowed.
+- `GET /events`: live feed of new and changed orders for the board.
 
 ### `controller/GlobalExceptionHandler.java`
 
-| Class | What it does |
+**Purpose:** turns exceptions into **RFC 9457 problem details**: JSON with `title`, `detail` and `status`. Controllers and services just throw; this class picks the HTTP status.
+
+| Exception | Status |
 | --- | --- |
-| `GlobalExceptionHandler` | Turns exceptions into **RFC 9457 problem details** (JSON with `title`, `detail`, `status`). Not found → 404; invalid order → 400; illegal status change → 409; version conflict → 409 "Order changed by someone else"; email taken → 409; bad login → 401; validation errors → 400 with an error for each field, which the frontend shows under the inputs. |
+| `NotFoundException` | 404 |
+| `InvalidOrderException`, `IllegalArgumentException` | 400 |
+| `IllegalStatusTransitionException` | 409 "Illegal status change" |
+| `OptimisticLockingFailureException` | 409 "Order changed by someone else" |
+| `EmailAlreadyUsedException` | 409 |
+| `AuthenticationException` | 401 "Wrong email or password" |
+| validation errors | 400, with an error for each field, which the frontend shows under the inputs |
+
+---
 
 ## service
 
-Use cases: load data, let the model decide, save, and publish events.
+The use cases. Each public method runs in one database **transaction**: everything is saved, or nothing is.
 
 ### `service/AuthService.java`
 
+**Purpose:** registration and login.
+
+- `registerCustomer(request)`: lowercases the email, rejects duplicates, hashes the password with bcrypt and saves a `CUSTOMER`.
+- `login(email, password, ...)`: checks the password through the `AuthenticationManager` and stores the login in the HTTP session. The session id is changed at login, which blocks **session fixation** attacks.
+
+**Nested classes:**
+
 | Class | What it does |
 | --- | --- |
-| `AuthService` | Registers customers: lowercases the email, rejects duplicates and hashes the password. Logs a user in and stores the login in the HTTP session. The session id is changed at login to block session fixation attacks. |
-| `AuthService.AppUserDetails` | The logged-in user as Spring Security sees it: id, email, name, role. Gives the authority `ROLE_CUSTOMER` or `ROLE_EMPLOYEE`. Clears the password hash from memory after login. |
-| `AuthService.AppUserDetailsService` | Loads a user from the database by email when someone logs in. |
-| `AuthService.EmailAlreadyUsedException` | Thrown when registering with an email that is taken. Returned as 409. |
+| `AppUserDetails` | The logged-in user as Spring Security sees it: id, email, name, role. Controllers receive it through `@AuthenticationPrincipal`. It clears the password hash from memory after login. |
+| `AppUserDetailsService` | Loads a user by email from the database when someone logs in. |
+| `EmailAlreadyUsedException` | Registering with an email that is taken (409). |
 
 ### `service/OrderService.java`
 
+**Purpose:** every customer use case. Each one follows the same steps: load the order (only the customer's own; someone else's gets 404), turn it into a model `Order`, let the model apply the change, copy the result back, save, and return the JSON.
+
+| Method | What it does |
+| --- | --- |
+| `create` | New draft order. |
+| `mine`, `get` | Read orders. |
+| `addPizza`, `addDrink`, `addGarlicKnots`, `removeItem` | Change items. The model rejects changes after checkout. |
+| `applyPromo`, `removePromo` | Promo codes; an unknown code is a 400. |
+| `checkout` | `order.place(now)`, then creates the receipt and records the status change. |
+| `cancel` | Deletes a draft; cancels a placed order if its state allows it. |
+| `receipt` | Returns the saved receipt. |
+
+**Nested classes:**
+
 | Class | What it does |
 | --- | --- |
-| `OrderService` | The customer order use cases, each in one transaction: load the order (only the customer's own), let the domain `Order` apply the change, recalculate totals and save. Checkout places the order, records the status change and creates the receipt. Cancel deletes a draft and cancels a placed order. |
-| `OrderService.PizzaAssembler` | Turns an "add pizza" request into a domain `Pizza`: starts from a signature pizza when a key is given (and applies any changes), otherwise uses the builder for a custom pizza. |
-| `OrderService.PromoCodeService` | Looks up a promo code from the settings (case-insensitive) and returns its discount rule. |
-| `OrderService.OrderStatusRecorder` | Called on every status change: saves a history row and publishes an `OrderUpdatedEvent` for the live updates. Must run inside the caller's transaction. |
-| `OrderService.NotFoundException` | Thrown when an order doesn't exist or belongs to someone else. Returned as 404. |
+| `PizzaAssembler` | Turns an `AddPizzaRequest` into a model `Pizza`: starts from a signature pizza when a key is given and applies the changes, otherwise uses `Pizza.builder()`. |
+| `PromoCodeService` | Looks up a promo code in the settings (case-insensitive) and returns a `PercentOffPromo`. |
+| `OrderStatusRecorder` | Called on every status change, by customers and the kitchen alike: saves a history row and publishes an `OrderUpdatedEvent` for live updates. |
+| `NotFoundException` | Order or item doesn't exist, or belongs to someone else (404). |
 
 ### `service/KitchenService.java`
 
-| Class | What it does |
-| --- | --- |
-| `KitchenService` | The kitchen use cases. Active orders are placed, preparing, baking and ready; drafts are never shown. A status change must include the order `version` the employee saw: if someone changed the order since then, it fails with 409 instead of overwriting their change. |
+**Purpose:** the kitchen use cases.
+
+- `queue(statuses)`: active orders (placed, preparing, baking, ready), oldest first. Drafts are never shown to the kitchen.
+- `get(id)`: one order with its history.
+- `changeStatus(id, request, employeeId)`: first compares the `version` the employee saw with the current one. If someone else changed the order in between, it throws, which gives a **409**. Otherwise it calls `order.advance()` or `order.cancel()`, saves, and records the change.
 
 ### `service/OrderMapper.java`
 
+**Purpose:** the translator between the database world and the model.
+
+| Method | What it does |
+| --- | --- |
+| `toDomain(entity)` | `OrderEntity` → `Order`: rebuilds every item (pizza with its toppings, drink, knots) and the promo rule. |
+| `toEntity(item)` | Model item → entity row, for saving a new item. |
+| `copyState(order, entity)` | Writes status, totals and placed time back to the entity after the model changed it. |
+| `toLocal`, `toInstant` | The database stores UTC; the model works in shop time. |
+
+**Nested classes:**
+
 | Class | What it does |
 | --- | --- |
-| `OrderMapper` | Converts between the database world and the domain: entity → `Order` (`toDomain`), domain item → entity (`toEntity`), and `copyState` writes status, totals, promo code and placed time back to the entity. Also converts times between the shop's time zone and UTC. |
-| `OrderMapper.ToppingLookup` | Maps topping names to their database ids and back. Loads the `toppings` table once and keeps it in memory, because the list never changes while the app runs. |
-| `OrderMapper.OrderResponseFactory` | Builds the order JSON from the entity and the domain order: items with prices, discounts, totals, version, receipt number, and the status history (detailed view only). |
+| `ToppingLookup` | Maps topping names to database ids and back. Loads the `toppings` table once and keeps it in memory, because the list never changes while the app runs. |
+| `OrderResponseFactory` | Builds the `OrderResponse` JSON: items with their ids and prices, discounts, totals, version, receipt number, and the status history (detail view only). |
 
 ### `service/ReceiptService.java`
 
+**Purpose:** receipts. A receipt is saved twice: in the database (the source of truth) and as a `.txt` file in `receipts/`.
+
+`createFor(entity, order)` runs inside the checkout transaction. It creates the receipt number (`yyyyMMdd-HHmmss-<orderId>`), renders the text, saves a `ReceiptEntity` with the JSON snapshot, and publishes an `OrderPlacedEvent`. The order can't be placed without its receipt.
+
+**Nested classes:**
+
 | Class | What it does |
 | --- | --- |
-| `ReceiptService` | At checkout, in the same transaction as the order: creates the receipt number (`yyyyMMdd-HHmmss-<orderId>`), renders the text, saves a `ReceiptEntity` with a JSON snapshot, and publishes `OrderPlacedEvent`. The order can't be saved without its receipt. |
-| `ReceiptService.ReceiptFormatter` | Renders a receipt as fixed-width text: shop name, receipt number and date, each item with its details and price, discounts, and total. |
-| `ReceiptService.ReceiptFileNames` | File name from the placed time: `yyyyMMdd-HHmmss.txt`. |
-| `ReceiptService.ReceiptFileWriter` | Writes the file without overwriting: if `20261202-102837.txt` exists it tries `-2`, `-3` and so on. |
-| `ReceiptService.ReceiptFileListener` | Runs only after the checkout transaction commits, then writes the `.txt` file. A rolled-back checkout therefore never leaves a file behind. If writing fails, it logs the error, and the receipt is still in the database. |
+| `ReceiptFormatter` | Renders the receipt as 42-character-wide text: shop name, receipt number, time, numbered items with details and right-aligned prices, discounts, total. |
+| `ReceiptFileNames` | File name from the placed time: `yyyyMMdd-HHmmss.txt`. |
+| `ReceiptFileWriter` | Writes the file without ever overwriting: if the name is taken (two orders in the same second), it tries `-2`, `-3` and so on. |
+| `ReceiptFileListener` | Runs **after the checkout transaction commits**, then writes the file. A rolled-back checkout therefore never leaves a file behind. If writing fails, it logs the error, and the receipt is still in the database. |
 
 ### `service/OrderEventHub.java`
 
-| Class | What it does |
-| --- | --- |
-| `OrderEventHub` | Keeps the open **Server-Sent Events** connections: one list for kitchen boards and one per order for customers. After a transaction commits, each status change is sent to all kitchen boards (event `order`) and to the customers watching that order (event `status`). Sends a `connected` event on subscribe and a ping every 25 seconds so proxies don't close idle connections. |
-| `OrderEventHub.OrderUpdatedEvent` | Event record `{orderId, status}`: published on every status change and sent to the browsers as JSON. |
-| `OrderEventHub.OrderPlacedEvent` | Event published at checkout with the receipt text, so the receipt file is written after the transaction commits. |
+**Purpose:** live updates with **Server-Sent Events** (SSE): one long HTTP connection per browser tab, over which the server pushes messages.
+
+- `subscribeKitchen()` and `subscribeOrder(orderId)` open a connection and send a `connected` event.
+- `onOrderUpdated(event)` runs **after commit**, so screens never show a change that was rolled back. It sends an `order` event to every kitchen board, and a `status` event to the customers watching that order.
+- `heartbeat()` sends a ping every 25 seconds so proxies don't close idle connections. Dead connections are dropped.
+
+**Nested records:**
+- `OrderUpdatedEvent {orderId, status}`: published on every status change, and sent to the browser as JSON.
+- `OrderPlacedEvent`: published at checkout with the receipt text, for `ReceiptFileListener`.
+
+---
 
 ## repository
 
-Spring Data interfaces: Spring writes the SQL from the method names.
+Spring Data interfaces. You only declare methods; Spring writes the SQL from the method names. For example, `findByCustomerIdOrderByCreatedAtDesc` becomes `WHERE customer_id = ? ORDER BY created_at DESC`.
 
-### `repository/UserRepository.java`
-
-| Class | What it does |
+| File | Methods |
 | --- | --- |
-| `UserRepository` | Find a user by email; check whether an email is taken. |
+| `UserRepository.java` | `findByEmail`, `existsByEmail`. |
+| `OrderRepository.java` | `findByIdAndCustomerId` (a customer can only load their own orders), `findByCustomerIdOrderByCreatedAtDesc` (my orders), `findByStatusInOrderByPlacedAtAsc` (kitchen queue). |
+| `OrderStatusHistoryRepository.java` | `findByOrderIdOrderByChangedAtAscIdAsc`: one order's history in time order. |
+| `ReceiptRepository.java` | `findByOrderId`. |
+| `ToppingRepository.java` | Only the built-in methods such as `findAll`. |
 
-### `repository/OrderRepository.java`
-
-| Class | What it does |
-| --- | --- |
-| `OrderRepository` | Find a customer's order by id (so customers can't open other people's orders), list a customer's orders newest first, and list orders by status oldest first for the kitchen. |
-
-### `repository/OrderStatusHistoryRepository.java`
-
-| Class | What it does |
-| --- | --- |
-| `OrderStatusHistoryRepository` | Status history of one order, in time order. |
-
-### `repository/ReceiptRepository.java`
-
-| Class | What it does |
-| --- | --- |
-| `ReceiptRepository` | Find the receipt of an order. |
-
-### `repository/ToppingRepository.java`
-
-| Class | What it does |
-| --- | --- |
-| `ToppingRepository` | Read all toppings. |
+Every repository also inherits `save`, `findById`, `delete` and so on from `JpaRepository`.
 
 ## Resources
 
